@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8" />
+  <title>Wingspan — Flight Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="icons/icon48.png" />
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="stars"></div><div class="stars s2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Wingspan</div>
+        <div class="brand-sub" id="accountLabel">Flight history from Gmail</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label class="ctl">
+        <span>Period</span>
+        <select id="periodSel">
+          <option value="3">Last 3 months</option>
+          <option value="6">Last 6 months</option>
+          <option value="12">Last 12 months</option>
+          <option value="18" selected>Last 18 months</option>
+          <option value="24">Last 24 months</option>
+          <option value="36">Last 36 months</option>
+        </select>
+      </label>
+      <label class="ctl">
+        <span>Theme</span>
+        <select id="themeSel">
+          <option value="midnight">Midnight</option>
+          <option value="aurora">Aurora</option>
+          <option value="ember">Ember</option>
+          <option value="ocean">Ocean</option>
+          <option value="noir">Noir</option>
+          <option value="daylight">Daylight</option>
+        </select>
+      </label>
+      <label class="switch" title="Include flights that haven't happened yet">
+        <input type="checkbox" id="upcomingChk" />
+        <span class="track"><span class="thumb"></span></span>
+        <span class="switch-label">Upcoming</span>
+      </label>
+      <button class="btn primary" id="syncBtn">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 4V1L8 5l4 4V6a6 6 0 0 1 6 6 6 6 0 0 1-.7 2.8l1.5 1.5A8 8 0 0 0 20 12a8 8 0 0 0-8-8m0 14a6 6 0 0 1-6-6c0-1 .25-1.97.7-2.8L5.2 7.7A8 8 0 0 0 4 12a8 8 0 0 0 8 8v3l4-4-4-4z"/></svg>
+        <span>Sync Gmail</span>
+      </button>
+      <a class="btn ghost" id="benchBtn" href="bench.html" title="Run the LLM benchmark">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>Benchmark</span>
+      </a>
+      <button class="btn icon" id="settingsBtn" title="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="status" id="statusBar" hidden>
+    <div class="status-text" id="statusText"></div>
+    <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <main id="app">
+    <section class="empty card" id="emptyState" hidden>
+      <div class="empty-plane">✈</div>
+      <h2>Let's find your flights</h2>
+      <p id="emptyMsg">Connect Gmail in Settings, then press <b>Sync Gmail</b>. Wingspan reads only booking emails from airlines and travel sites, and keeps everything in this browser.</p>
+      <button class="btn primary" id="emptySettingsBtn">Open settings</button>
+    </section>
+
+    <section class="hero card" id="hero" hidden>
+      <div class="hero-text">
+        <div class="hero-eyebrow" id="heroEyebrow">Your sky story</div>
+        <h1 class="hero-title" id="heroTitle"></h1>
+        <p class="hero-sub" id="heroSub"></p>
+        <button class="btn primary wrapped-cta" id="wrappedOpen" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+          Play my flying year
+        </button>
+      </div>
+      <svg class="hero-art" viewBox="0 0 320 120" aria-hidden="true">
+        <defs><linearGradient id="trail" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity="0"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
+        <path id="heroPath" d="M10,100 C90,95 140,20 310,18" fill="none" stroke="url(#trail)" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 8"/>
+        <circle cx="10" cy="100" r="5" class="hero-dot"/><circle cx="310" cy="18" r="5" class="hero-dot"/>
+        <g class="hero-plane"><path d="M10 0 L-7 -7 L-3 0 L-7 7 Z"/><animateMotion dur="4.5s" repeatCount="indefinite" rotate="auto"><mpath href="#heroPath"/></animateMotion></g>
+      </svg>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="card ask" id="askCard">
+      <div class="card-head">
+        <div>
+          <h3><span class="spark">✦</span> Ask Wingspan</h3>
+          <p class="muted">Questions about your flights, answered live. Replies stream in as structured JSON and are checked against a schema.</p>
+        </div>
+        <div class="seg" id="askProvider">
+          <button data-v="gemini" class="on">Gemini Flash</button>
+          <button data-v="gemini_lite">Flash-Lite</button>
+          <button data-v="claude">Claude Haiku</button>
+        </div>
+      </div>
+      <form class="ask-form" id="askForm">
+        <input id="askInput" type="text" placeholder="e.g. How much did I spend on IndiGo this year?" autocomplete="off" aria-label="Question about your flights" />
+        <button class="btn primary" id="askBtn" type="submit">Ask</button>
+      </form>
+      <div class="ask-chips" id="askChips"></div>
+      <div class="ask-out" id="askOut" hidden>
+        <div class="ask-answer" id="askAnswer"></div>
+        <div class="ask-figs" id="askFigures"></div>
+        <div class="ask-pnrs" id="askPnrs"></div>
+        <div class="ask-chips" id="askFollow"></div>
+        <div class="ask-meta" id="askMeta"></div>
+      </div>
+      <button class="linkish" id="askInspToggle" type="button">Hide request and response</button>
+      <div id="askInspector"></div>
+    </section>
+
+    <section class="card" id="callLogCard">
+      <div class="card-head">
+        <div><h3>AI calls · short table</h3><p class="muted">Every live call from Ask Wingspan, Your flying year and AI email reading, per model, as logged by the Python server. Replays aren't counted. Success = a reply that passed Pydantic validation.</p></div>
+        <div class="table-tools">
+          <button class="btn ghost small" id="callLogCopy" type="button">Copy as Markdown</button>
+          <button class="btn ghost small" id="callLogClear" type="button">Clear log</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="trips short" id="callLogTable"></table></div>
+    </section>
+
+    <section class="grid two-one">
+      <div class="card map-card">
+        <div class="card-head">
+          <div>
+            <h3>Route map · India</h3>
+            <p class="muted" id="mapSub">Every route you flew</p>
+          </div>
+        </div>
+        <div class="map-wrap"><svg id="map" preserveAspectRatio="xMidYMid meet"></svg></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Flights per route</h3>
+            <p class="muted" id="routesSub"></p>
+          </div>
+          <label class="switch small" title="Count A→B and B→A as one route">
+            <input type="checkbox" id="mergeDirChk" />
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-label">Both ways</span>
+          </label>
+        </div>
+        <div class="route-list" id="routeList"></div>
+      </div>
+    </section>
+
+    <section class="grid two">
+      <div class="card">
+        <div class="card-head"><div><h3>Highlights</h3><p class="muted">The fun facts from your flying</p></div></div>
+        <div class="highlights" id="highlights"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Passport stamps</h3><p class="muted" id="stampsSub">Every city you flew in or out of</p></div></div>
+        <div class="stamps" id="stamps"></div>
+      </div>
+    </section>
+
+    <section class="grid two">
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Airlines</h3><p class="muted">How your flying splits by carrier</p></div>
+          <div class="seg" id="airlineMetric">
+            <button data-v="flights" class="on">Flights</button>
+            <button data-v="spend">Spend</button>
+            <button data-v="km">Distance</button>
+          </div>
+        </div>
+        <div class="dist">
+          <svg class="donut" id="airlineDonut" viewBox="0 0 220 220"></svg>
+          <div class="dist-table" id="airlineTable"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Booking platforms</h3><p class="muted">Where you bought your tickets</p></div>
+          <div class="seg" id="platformMetric">
+            <button data-v="bookings" class="on">Bookings</button>
+            <button data-v="spend">Spend</button>
+          </div>
+        </div>
+        <div class="dist">
+          <svg class="donut" id="platformDonut" viewBox="0 0 220 220"></svg>
+          <div class="dist-table" id="platformTable"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid two-one">
+      <div class="card">
+      <div class="card-head">
+        <div><h3>Month by month</h3><p class="muted">Bars show spend (by flight date), dots show flights</p></div>
+        <div class="legend-inline"><span class="lg bar"></span>Spend <span class="lg dot"></span>Flights</div>
+      </div>
+      <div class="timeline"><svg id="timeline"></svg></div>
+    </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Direct vs connecting</h3><p class="muted">Journeys, not individual flights</p></div>
+        </div>
+        <div id="connBox"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h3>All trips</h3><p class="muted" id="tripsSub"></p></div>
+        <div class="table-tools">
+          <input type="search" id="searchBox" placeholder="Search city, airline, PNR…" />
+          <button class="btn ghost" id="csvBtn">Export CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="trips">
+          <thead><tr>
+            <th data-sort="date">Date</th><th>Route</th><th>Flight</th><th data-sort="airline">Airline</th>
+            <th data-sort="platform">Platform</th><th>PNR</th><th data-sort="netSpend" class="num">Paid</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody id="tripRows"></tbody>
+        </table>
+      </div>
+      <details class="review" id="reviewBox" hidden>
+        <summary id="reviewSummary"></summary>
+        <div id="reviewList"></div>
+      </details>
+      <details class="review" id="hiddenBox" hidden>
+        <summary id="hiddenSummary"></summary>
+        <div id="hiddenList"></div>
+      </details>
+    </section>
+
+    <footer class="foot muted">Everything is stored locally in this browser. Wingspan has read-only access to Gmail and never changes or sends email.</footer>
+  </main>
+
+
+  <!-- "Your flying year": streamed story -->
+  <div class="wrapped" id="wrapped" hidden role="dialog" aria-modal="true" aria-labelledby="wrappedTitle">
+    <div class="wrapped-bg" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
+    <div class="wrapped-top">
+      <button class="btn ghost back-btn" id="wrappedBack" type="button" title="Back to the Wingspan dashboard (Esc)">← Back to Wingspan</button>
+      <span class="spacer"></span>
+      <div class="seg" id="wrappedProvider">
+        <button data-v="gemini" class="on">Gemini Flash</button>
+        <button data-v="gemini_lite">Flash-Lite</button>
+        <button data-v="claude">Claude Haiku</button>
+      </div>
+      <button class="btn icon" id="wrappedClose" aria-label="Close">✕</button>
+    </div>
+    <div class="wrapped-body" id="wrappedBody">
+      <div class="wrapped-eyebrow" id="wrappedEyebrow">Your flying year</div>
+      <h1 class="wrapped-title" id="wrappedTitle"></h1>
+      <div class="wrapped-persona" id="wrappedPersona" hidden></div>
+      <p class="wrapped-story" id="wrappedStory"></p>
+      <ol class="wrapped-chapters" id="wrappedChapters"></ol>
+      <div class="wrapped-supers" id="wrappedSupers"></div>
+      <p class="wrapped-closing" id="wrappedClosing"></p>
+      <div class="wrapped-meta" id="wrappedMeta"></div>
+      <div class="wrapped-actions">
+        <button class="btn primary" id="wrappedAgain" type="button">Write it again</button>
+        <button class="btn ghost" id="wrappedCopy" type="button">Copy story</button>
+        <button class="btn ghost" id="wrappedJsonBtn" type="button">Hide request and response</button>
+      </div>
+      <div id="wrappedInspector"></div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+
+  <!-- Settings drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h3>Settings</h3>
+      <button class="btn icon" id="closeDrawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="field">
+        <label>Gmail account</label>
+        <input id="emailInput" type="email" placeholder="you@gmail.com" />
+      </div>
+      <div class="field">
+        <label>Traveller name</label>
+        <input id="travellerInput" placeholder="Spandan Pan" />
+        <p class="hint">Only bookings where this person is a passenger are counted. Leave empty to count every booking.</p>
+      </div>
+      <div class="field">
+        <label>Google OAuth Client ID <span class="muted">(Web application type)</span></label>
+        <input id="clientIdInput" placeholder="xxxxxxxx.apps.googleusercontent.com" />
+        <p class="hint">Set this client's authorized redirect URI to:</p>
+        <div class="copy-row"><code id="redirectUri"></code><button class="btn ghost small" id="copyRedirect">Copy</button></div>
+      </div>
+      <div class="field">
+        <label>AI provider</label>
+        <select id="providerSel">
+          <option value="gemini">Gemini Flash</option>
+          <option value="gemini_lite">Gemini Flash-Lite</option>
+          <option value="claude">Claude Haiku</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Python AI server</label>
+        <div class="server-status" id="serverStatus">Checking…</div>
+        <p class="hint">Every model call, prompt, Pydantic validation and retry runs in <code>python/server.py</code>. API keys and model names live only in the <code>.env</code> file, which the server reads on every request; the browser never sees them.</p>
+      </div>
+      <label class="switch small">
+        <input type="checkbox" id="aiReadChk" />
+        <span class="track"><span class="thumb"></span></span>
+        <span class="switch-label">Use AI to read booking emails the rules can't</span>
+      </label>
+      <div class="drawer-actions">
+        <button class="btn primary" id="saveSettings">Save</button>
+        <button class="btn ghost" id="signOutBtn">Sign out</button>
+        <button class="btn danger" id="clearBtn">Clear cached data</button>
+      </div>
+      <div class="help">
+        <h4>One-time setup (≈5 min)</h4>
+        <ol>
+          <li>Go to <b>console.cloud.google.com</b> → create a project → <b>APIs &amp; Services → Library</b> → enable <b>Gmail API</b>.</li>
+          <li><b>OAuth consent screen</b>: External, add yourself under <b>Test users</b>.</li>
+          <li><b>Credentials → Create credentials → OAuth client ID</b> → type <b>Web application</b> → add the redirect URI above.</li>
+          <li>Paste the Client ID here (or put it in <code>.env</code> as GOOGLE_OAUTH_CLIENT_ID), Save, then press <b>Sync Gmail</b>.</li>
+        </ol>
+      </div>
+    </div>
+  </aside>
+
+  <script src="lib/airports.js"></script>
+  <script src="lib/india.js"></script>
+  <script src="lib/parser.js"></script>
+  <script src="lib/gmail.js"></script>
+  <script src="lib/backend.js"></script>
+  <script src="lib/env.js"></script>
+  <script src="lib/shape.js"></script>
+  <script src="lib/trace.js"></script>
+  <script src="inspector.js"></script>
+  <script src="ask.js"></script>
+  <script src="wrapped.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

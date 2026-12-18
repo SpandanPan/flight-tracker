@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# benchmark raw outputs (keep results.md for the write-up)
+eval/results/results.json
+eval/results/results.csv
+eval/results/results_python.json
+eval/results/results_python.csv
+__pycache__/
+.venv/
+
+.DS_Store
+node_modules/
+python/data/
+_to_delete/

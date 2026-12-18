@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Wingspan \u2014 Flight Tracker",
+  "short_name": "Wingspan",
+  "version": "2.1.0",
+  "description": "Tracks your flights from Gmail: routes, airlines, spend and a live India map. AI features run through a local Python server (Gemini Flash / Claude Haiku, Pydantic-validated).",
+  "action": {
+    "default_title": "Open Wingspan dashboard",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "identity",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://gmail.googleapis.com/*",
+    "http://127.0.0.1:8787/*",
+    "http://localhost:8787/*"
+  ]
+}

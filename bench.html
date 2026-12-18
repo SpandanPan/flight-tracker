@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8" />
+  <title>Wingspan · LLM benchmark</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="icons/icon48.png" />
+  <link rel="stylesheet" href="dashboard.css" />
+  <link rel="stylesheet" href="bench.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="stars"></div><div class="stars s2"></div>
+
+  <header class="topbar">
+    <a class="brand home-link" href="dashboard.html" title="Back to the Wingspan dashboard">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Wingspan benchmark</div>
+        <div class="brand-sub" id="envLine">Connecting to the Python server…</div>
+      </div>
+    </a>
+    <div class="controls">
+      <a class="btn ghost back-btn" href="dashboard.html">← Back to Wingspan</a>
+      <label class="switch"><input type="checkbox" id="useGemini" checked /><span class="track"><span class="thumb"></span></span><span class="switch-label" id="geminiLabel">Gemini</span></label>
+      <label class="switch"><input type="checkbox" id="useGeminiLite" checked /><span class="track"><span class="thumb"></span></span><span class="switch-label" id="geminiLiteLabel">Gemini Flash-Lite</span></label>
+      <label class="switch"><input type="checkbox" id="useClaude" checked /><span class="track"><span class="thumb"></span></span><span class="switch-label" id="claudeLabel">Claude</span></label>
+      <label class="ctl"><span>Structured mode</span>
+        <select id="modeSel"><option value="native">Native JSON schema</option><option value="prompt">Schema in prompt only</option></select>
+      </label>
+      <button class="btn primary" id="runBtn">Run baseline</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="server-banner" id="serverBanner" hidden></div>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h3>What this runs</h3><p class="muted" id="taskLine"></p></div>
+      </div>
+      <p class="explain">Everything runs in Python (<code>python/server.py</code>): the server sends each task to the model, streams the reply here, parses it and validates it with <b>Pydantic</b>. If it fails, the model gets its reply back with the exact errors and one more try. <b>Success</b> means the final JSON passes Pydantic <b>and</b> its content matches the gold answer. Every run is recorded, so you can replay it at 0.5×–5× without calling the models again.</p>
+    </section>
+
+    <section class="card" id="shortCard">
+      <div class="card-head">
+        <div><h3>Short table</h3><p class="muted" id="resultsWhen">No run yet.</p></div>
+        <div class="table-tools">
+          <button class="btn ghost" id="copyShort" disabled>Copy short table</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="trips results short" id="shortTable"></table></div>
+    </section>
+
+    <section class="card" id="liveCard">
+      <div class="card-head">
+        <div><h3>Live stream</h3><p class="muted" id="liveTitle">Press Run baseline, or pick a recording and press Replay.</p></div>
+        <div class="live-count" id="liveCount"></div>
+      </div>
+      <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+      <div id="benchInspector"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h3>Full results</h3><p class="muted" id="filesLine"></p></div>
+        <div class="table-tools">
+          <button class="btn ghost" id="copyMd" disabled>Copy Markdown</button>
+          <button class="btn ghost" id="dlMd" disabled>results.md</button>
+          <button class="btn ghost" id="dlCsv" disabled>results.csv</button>
+          <button class="btn ghost" id="dlJson" disabled>results.json</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="trips results" id="summaryTable"></table></div>
+      <p class="hint" id="priceNote"></p>
+      <h4 class="sub-h">Per task</h4>
+      <div class="table-wrap"><table class="trips" id="taskTable"></table></div>
+    </section>
+  </main>
+
+  <script src="lib/backend.js"></script>
+  <script src="lib/env.js"></script>
+  <script src="lib/trace.js"></script>
+  <script src="inspector.js"></script>
+  <script src="bench.js"></script>
+</body>
+</html>

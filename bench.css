@@ -1,0 +1,12 @@
+.explain { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 980px; }
+.explain b { color: var(--text); }
+.stream { margin: 12px 0 0; height: 220px; overflow: auto; padding: 12px 14px; border-radius: 12px; background: var(--grid); border: 1px solid var(--border); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.live-count { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.results th, .results td { white-space: nowrap; }
+.results td.big { font-weight: 750; font-size: 15px; }
+.results td .bar { display: block; height: 4px; border-radius: 4px; margin-top: 5px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.sub-h { margin: 22px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.cell-pass { color: var(--good); font-weight: 700; }
+.cell-warn { color: var(--c4); font-weight: 700; }
+.cell-fail { color: var(--bad); font-weight: 700; }
+.why { display: block; font-size: 11px; color: var(--muted); white-space: normal; max-width: 360px; }
