@@ -900,6 +900,13 @@
       getStats: wrappedStats,
       modelFor,
     });
+    // The Agent page runs in its own tab, so hand it the bookings currently on screen (same compact shape Ask uses).
+    const agentBtn = document.getElementById("agentBtn");
+    if (agentBtn) agentBtn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      try { await chrome.storage.local.set({ ft_agent_bookings: self.FT_SHAPE.compactBookings(state.data ? state.data.list : [], AP.haversineKm) }); } catch (_) {}
+      location.href = "agent.html";
+    });
     // Ask Wingspan: the bookings currently on screen (period + filters), compacted for the prompt
     self.FT_ASK.mount({
       provider: currentProvider(),

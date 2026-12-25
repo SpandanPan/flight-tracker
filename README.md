@@ -93,6 +93,51 @@ Run the benchmark and paste the short table from `eval/results/results.md` here.
 | gemini-3.1-flash-lite | 14 | | | | |
 | claude-haiku-5-5 | 14 | | | | |
 
+## Session 3: Agent (the LLM calls tools in a loop)
+
+The agent is plain Python, no framework: `python/wingspan/agent.py` (the loop) and `python/wingspan/agent_tools.py` (the tools). Each turn the model returns one validated JSON step (a thought, then either a tool call or the final answer). Python runs the tool and appends the result to the message list, and the next LLM call carries the whole history: question, reply, tool result, reply, tool result, ..., final answer.
+
+**Tools** (each has a name, a described schema and an error message that says how to fix the call):
+
+| Tool | What it does | Why an LLM alone would get it wrong |
+|---|---|---|
+| `search_flights` | Looks up the real bookings (filters: year, airline, platform, origin, destination, cancelled) | It can't see your bookings |
+| `calculate` | Exact arithmetic (safe expression evaluator) | It guesses sums |
+| `route_distance` | Great-circle km between two airports plus a rough CO2 estimate | It makes up distances |
+| `send_email` | Emails a short report to your own Gmail (SMTP with an App Password from `.env`; it has no "to" argument) | It can't send anything |
+
+**Guardrails in the loop** (`agent.py`): (1) a final answer is rejected if `search_flights` was never called; (2) a final answer is rejected if it contains a number that no tool result produced; (3) an email is blocked (not sent) if its text has a number that no tool produced. A rejected reply stays in the history, followed by a `REJECTED:` message, so the model sees its mistake.
+
+**Email setup:** turn on 2-Step Verification in your Google account, create an App Password at https://myaccount.google.com/apppasswords, then add `SMTP_USER=you@gmail.com` and `SMTP_APP_PASSWORD=...` to `.env` (the server re-reads `.env` on every request). `EMAIL_DRY_RUN=1` saves emails to `agent_logs/outbox/` instead of sending them.
+
+**Run it:** `python3 python/run_agent.py "your question"` (default model `gemini-3.1-flash-lite`, change with `--provider`), or open **Agent** in the dashboard to watch the reasoning chain and the growing message list. Every run is saved as a log in `agent_logs/`.
+
+### Examples and which tool the agent used
+
+Every run is saved in [`agent_logs/`](agent_logs/) (question, each thought, tool call and result, guardrail rejections, the exact messages sent on the last call, system prompt, tokens, cost). Model: `gemini-3.1-flash-lite`.
+
+| # | Question | Tools used, in order | What to look at | Log |
+|---|---|---|---|---|
+| 1 | *What is my total spend, and how much CO2 did my IndiGo flights cause?* | `search_flights` -> `calculate` -> `calculate` -> `calculate` (3 calls) | Step 1 fetched all bookings, cancelled ones included. Step 2 mixed spend and CO2 in one expression. **Guardrail 2 rejected the answer** because its numbers were in no tool result, so the model split them into two `calculate` calls and answered (6 LLM calls, 11.9 s) | [20261225-141624.md](agent_logs/20261225-141624.md) |
+| 2 | *How far is BLR to LHR?* | `route_distance` (**error**) -> `search_flights` | `route_distance` returned a helpful error listing the known airport codes, and the model read it and changed plan. **Guardrail 1** also made it call `search_flights` before it could answer. It ended honestly: it has no distance for LHR (4 LLM calls, 8.7 s) | [20261225-142046.md](agent_logs/20261225-142046.md) |
+| 3 | *Email me my total spend and the CO2 of my IndiGo flights* (synthetic demo bookings) | `search_flights` -> `calculate` x3 -> `send_email` | Spend (68,462) and CO2 (952.08 kg) each came from their own `calculate` call, and the email used exactly those numbers. The email really arrived in Gmail (6 LLM calls, 18.7 s) | [20261225-142549.md](agent_logs/20261225-142549.md) |
+| 4 | *Which airline did I fly the most and send the details in an email to me* | `search_flights` -> `send_email` (**blocked**) -> `calculate` -> `send_email` (sent) | The model drafted an email containing "14", a number no tool had produced. **Guardrail 3 blocked the email** and told it to get the number from `calculate`. It did, then the email was sent. The run then stopped on a Gemini read timeout before the final answer (the log keeps the full history) | [20261225-142538.md](agent_logs/20261225-142538.md) |
+| 5 | Same question as #1, run in the terminal on the synthetic demo bookings | `search_flights` -> `calculate` | Step 1 answered at once with made-up numbers (₹49,000, 324 kg) and **guardrail 1 rejected it**. Screenshot below | see below |
+
+Known limitations, found while testing:
+- Guardrail 1 makes the agent call `search_flights` even for a question that has nothing to do with the user's flights (example 2). It costs one extra call and gives a correct answer, but it is a blunt rule.
+- The guardrails prove that every number in an answer came from a tool. They do not prove the model copied the *inputs* of a `calculate` call correctly (it types the amounts and km itself).
+- Guardrail 3 is satisfiable by a trick: in example 4 the model got its "14" by asking `calculate` for `1 + 1 + ... + 1` (fourteen ones). The number now comes from a tool, but the counting was still done by the model, so the guardrail proves where a number came from, not that it is right.
+- A Gemini read timeout can end a run in the middle (example 4); the agent stops with a clear message and the log is still saved.
+
+Example 3, terminal output (the agent calculates spend and CO2 with separate `calculate` calls, then `send_email`; the recipient address is hidden here):
+
+![Terminal output of the email run](docs/agent-email-run.png)
+
+Example 5, terminal output (an earlier version of the agent: it gave 950.88 kg where the exact value is 952.08, which guardrail 2 now rejects):
+
+![Terminal output of the agent run](docs/agent-terminal-run.png)
+
 ## Install
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick this `flight-tracker` folder.

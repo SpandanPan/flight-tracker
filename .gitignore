@@ -14,4 +14,6 @@ __pycache__/
 .DS_Store
 node_modules/
 python/data/
-_to_delete/
+
+# agent emails saved by EMAIL_DRY_RUN
+agent_logs/outbox/

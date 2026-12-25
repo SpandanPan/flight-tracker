@@ -10,6 +10,8 @@ Streams (POST, reply is text/event-stream; events: request, attempt, delta, done
     /ai/ask       {"provider": "gemini"|"claude", "question": "...", "bookings": [...]}
     /ai/wrapped   {"provider": ..., "stats": {...}, "bookings": [...]}
     /ai/extract   {"provider": ..., "email": {"date", "from", "subject", "body"}}
+    /ai/agent     {"provider": ..., "question": "...", "bookings": [...] | null (null = synthetic demo bookings)}
+                  events: start, step_start, attempt, request, delta, step, tool_result, guardrail, error, done, saved
     /bench        {"providers": ["gemini", "claude"], "tasks": ["x5", "q1"], "mode": "native"|"prompt"}
                   events: task_start, request, attempt, delta, task_done, skipped, done
 JSON:
@@ -35,13 +37,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pydantic  # noqa: E402
 
 from wingspan import __version__  # noqa: E402
+from wingspan.agent import run_agent, save_log  # noqa: E402
 from wingspan.bench import run_bench, save_results  # noqa: E402
 from wingspan.config import ROOT, load_env, price_for, provider_config  # noqa: E402
 from wingspan.prompts import FEATURES, ask_user_prompt, extract_user_prompt, wrapped_user_prompt  # noqa: E402
 from wingspan.report import short_markdown, summarize  # noqa: E402
 from wingspan.runner import run_structured  # noqa: E402
 from wingspan.schemas import MODELS, json_schema_for, validate_reply  # noqa: E402
-from wingspan.tasks import TASKS  # noqa: E402
+from wingspan.tasks import QA_BOOKINGS, TASKS  # noqa: E402
 
 DATA = Path(__file__).resolve().parent / "data"
 CALL_LOG = DATA / "calls.jsonl"
@@ -136,6 +139,9 @@ class Handler(BaseHTTPRequestHandler):
                     "claude": {"model": c["model"], "key": bool(c["api_key"]), "price": price_for(c["model"], env), "label": "Claude Haiku"},
                 },
                 "schemas": sorted(MODELS),
+                # whether the agent's send_email tool can work (never the password itself)
+                "email": {"configured": bool(env.get("SMTP_USER") and (env.get("SMTP_APP_PASSWORD") or str(env.get("EMAIL_DRY_RUN", "")).lower() in ("1", "true", "yes"))),
+                          "to": env.get("EMAIL_TO") or env.get("SMTP_USER"), "dry_run": str(env.get("EMAIL_DRY_RUN", "")).lower() in ("1", "true", "yes")},
             })
         if self.path == "/tasks":
             return self._json(200, {"tasks": [{"id": t["id"], "kind": t["kind"], "schema": t["schema"], "question": t.get("question")} for t in TASKS]})
@@ -167,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": f"unknown schema {name!r}", "schemas": sorted(MODELS)})
             ok, errors, _ = validate_reply(name, req.get("data"))
             return self._json(200, {"valid": ok, "errors": errors, "engine": "pydantic", "pydantic": pydantic.VERSION})
+        if self.path == "/ai/agent":
+            return self._agent(req)
         if self.path.startswith("/ai/"):
             return self._ai(self.path[4:], req)
         if self.path == "/bench":
@@ -198,6 +206,17 @@ class Handler(BaseHTTPRequestHandler):
         if not res["stopped"]:
             log_call(feature, res, label)
         self._emit("done", res)
+
+    def _agent(self, req: dict) -> None:
+        question = (req.get("question") or "").strip()
+        if not question:
+            return self._json(400, {"error": "missing field 'question'"})
+        env = load_env()
+        bookings = req.get("bookings") or QA_BOOKINGS   # no bookings sent -> the synthetic demo data
+        self._start_stream()
+        run = run_agent(env, question, bookings, req.get("provider"), emit=self._emit, should_stop=lambda: self._gone)
+        if not self._gone and run["error"] != "stopped":
+            self._emit("saved", {"log": save_log(run)})
 
     def _bench(self, req: dict) -> None:
         env = load_env()

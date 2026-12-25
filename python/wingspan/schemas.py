@@ -137,7 +137,38 @@ class Wrapped(Strict):
         return self
 
 
-MODELS: dict[str, type[BaseModel]] = {"booking": Booking, "answer": Answer, "wrapped": Wrapped}
+# ---------------------------------------------------------------- one step of the agent
+class AgentStep(Strict):
+    """What the agent LLM must reply with on every turn: its reasoning, then EITHER a tool call OR the final answer."""
+    thought: str = Field(min_length=3, description="One or two sentences: what you know so far and why you take this action")
+    action: Literal["call_tool", "final_answer"]
+    tool_name: Optional[str] = Field(description="Required when action is call_tool, else null")
+    tool_args_json: Optional[str] = Field(description='Required when action is call_tool: the arguments as a JSON object string, e.g. "{\\"year\\": 2026}". Else null')
+    final_answer: Optional[str] = Field(description="Required when action is final_answer, else null")
+
+    @model_validator(mode="after")
+    def consistent(self) -> "AgentStep":
+        from .agent_tools import TOOLS  # imported here: agent_tools has no dependency on this file
+        if self.action == "call_tool":
+            if self.tool_name not in TOOLS:
+                raise ValueError(f"tool_name must be one of {', '.join(TOOLS)}, got {self.tool_name!r}")
+            try:
+                args = json.loads(self.tool_args_json or "{}")
+            except json.JSONDecodeError as e:
+                raise ValueError(f"tool_args_json is not valid JSON ({e.msg})")
+            if not isinstance(args, dict):
+                raise ValueError("tool_args_json must be a JSON object, e.g. {\"year\": 2026}")
+            if self.final_answer:
+                raise ValueError("final_answer must be null when action is call_tool")
+        else:
+            if not (self.final_answer or "").strip():
+                raise ValueError("final_answer is required when action is final_answer")
+            if self.tool_name or self.tool_args_json:
+                raise ValueError("tool_name and tool_args_json must be null when action is final_answer")
+        return self
+
+
+MODELS: dict[str, type[BaseModel]] = {"booking": Booking, "answer": Answer, "wrapped": Wrapped, "agent_step": AgentStep}
 
 
 _TYPE_TAGS = {"int", "float", "str", "bool", "none", "union", "list", "dict", "function-after", "function-plain"}

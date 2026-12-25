@@ -51,7 +51,7 @@ def load_env() -> dict:
             v = v[1:-1] if len(v) > 1 and v[0] == v[-1] and v[0] in "'\"" else re.sub(r"\s+#.*$", "", v)
             if v:
                 env[m.group(1)] = v
-    env.update({k: v for k, v in os.environ.items() if re.match(r"^(GEMINI|ANTHROPIC|CLAUDE|PRICE_|STRUCTURED|LLM_|WINGSPAN_|DEFAULT_PROVIDER)", k) and v})
+    env.update({k: v for k, v in os.environ.items() if re.match(r"^(GEMINI|ANTHROPIC|CLAUDE|PRICE_|STRUCTURED|LLM_|WINGSPAN_|DEFAULT_PROVIDER|AGENT_|SMTP_|EMAIL_)", k) and v})
     return env
 
 

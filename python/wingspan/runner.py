@@ -35,9 +35,10 @@ def run_structured(cfg: dict, schema_name: str, system: str, user: str, env: Opt
                    on_request: Callable[[dict], None] = lambda r: None,
                    on_text: Callable[[str, str], None] = lambda d, f: None,
                    should_stop: Callable[[], bool] = lambda: False,
-                   max_retries: int = 1) -> dict:
+                   max_retries: int = 1, messages: Optional[list] = None) -> dict:
     full_system = f"{system}\n\n{schema_instruction(schema_name)}"
-    messages = [{"role": "user", "content": user}]
+    # the agent passes its whole history in `messages`; every other feature just passes one `user` string
+    messages = list(messages) if messages else [{"role": "user", "content": user}]
     attempts, data, max_tokens, stopped, call_failed = [], None, cfg["max_tokens"], False, False
 
     for i in range(max_retries + 1):

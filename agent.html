@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8" />
+  <title>Wingspan · Agent</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="icons/icon48.png" />
+  <link rel="stylesheet" href="dashboard.css" />
+  <link rel="stylesheet" href="bench.css" />
+  <link rel="stylesheet" href="agent.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="stars"></div><div class="stars s2"></div>
+
+  <header class="topbar">
+    <a class="brand home-link" href="dashboard.html" title="Back to the Wingspan dashboard">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Wingspan agent</div>
+        <div class="brand-sub" id="envLine">Connecting to the Python server…</div>
+      </div>
+    </a>
+    <div class="controls">
+      <a class="btn ghost back-btn" href="dashboard.html">← Back to Wingspan</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="server-banner" id="serverBanner" hidden></div>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h3>Ask the agent</h3><p class="muted">It decides which tool to use, runs it, reads the result, and repeats until it can answer.</p></div>
+      </div>
+      <form id="agentForm" class="agent-form">
+        <input id="agentQ" type="text" autocomplete="off" placeholder="Ask about your flights, spend or CO2…" />
+        <button class="btn primary" id="runBtn" type="submit">Run agent</button>
+      </form>
+      <div class="agent-opts">
+        <label class="ctl"><span>Model</span><select id="provSel"></select></label>
+        <label class="ctl"><span>Flight data</span><select id="dataSel"></select></label>
+        <label class="chk"><input type="checkbox" id="histToggle" checked /> Show the message history in every step</label>
+      </div>
+      <div class="chips" id="agentChips"></div>
+      <div class="replay-row">
+        <label class="ctl"><span>Replay a recording</span><select id="runSel"><option value="">No recordings yet</option></select></label>
+        <label class="ctl"><span>Speed</span><select id="speedSel"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+        <button class="btn ghost" id="replayBtn" type="button" disabled>Replay</button>
+        <span class="muted" id="replayNote"></span>
+      </div>
+    </section>
+
+    <div class="agent-grid">
+      <section class="card">
+        <div class="card-head">
+          <div><h3>Reasoning chain</h3><p class="muted" id="chainSub">Each step: the model's thought, the tool it calls, the tool's result.</p></div>
+          <div class="totals" id="totals"></div>
+        </div>
+        <div id="chain" class="chain"><p class="muted">Nothing yet. Pick a question and press Run agent.</p></div>
+      </section>
+
+      <aside class="card memory">
+        <div class="card-head">
+          <div><h3>Memory: messages sent</h3><p class="muted" id="memSub">The list the model receives on the next call.</p></div>
+        </div>
+        <div id="mem" class="mem"></div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="lib/backend.js"></script>
+  <script src="lib/env.js"></script>
+  <script src="agent.js"></script>
+</body>
+</html>
