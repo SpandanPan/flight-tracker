@@ -10,4 +10,4 @@
     tasks      the 14-task baseline set with gold answers, and scoring
     report     short and full results tables
 """
-__version__ = "2.3.0"
+__version__ = "2.4.0"

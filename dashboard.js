@@ -12,6 +12,36 @@
     msgs: {}, synced: null, excluded: [], all: [], others: [], unparsed: [], data: null,
   };
 
+  // ---------- saved trips (from the MCP tool server; the agent adds them) ----------
+  const MCP_BASE = "http://127.0.0.1:8000";
+  state.trips = { online: false, list: [] };
+  async function loadTrips() {
+    try {
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 2500);
+      const r = await fetch(`${MCP_BASE}/trips`, { signal: ctl.signal, cache: "no-store" }); clearTimeout(timer);
+      const j = await r.json();
+      state.trips = { online: true, list: Array.isArray(j.trips) ? j.trips : [] };
+    } catch (_) { state.trips = { online: false, list: [] }; }
+    if (state.data) { renderKPIs(state.data); renderTimeline(state.data); }
+  }
+  const nextTrip = () => {
+    const up = state.trips.list.filter((t) => t.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date));
+    return up[0] || null;
+  };
+  // months that have a flight OR a saved trip, with no gaps, so a trip next month still shows on the chart
+  function monthsWithTrips(months) {
+    if (!state.trips.list.length) return months;
+    const keys = [...months.map((m) => m.key), ...state.trips.list.map((t) => t.date.slice(0, 7))].sort();
+    const byKey = new Map(months.map((m) => [m.key, m]));
+    const out = []; let [y, m] = keys[0].split("-").map(Number); const [ey, em] = keys[keys.length - 1].split("-").map(Number);
+    while (y < ey || (y === ey && m <= em)) {
+      const key = `${y}-${String(m).padStart(2, "0")}`;
+      out.push(byKey.get(key) || { key, spend: 0, flights: 0 });
+      if (++m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+
   // ---------- formatting ----------
   const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const fmtINR = (v) => (v == null ? "—" : inr.format(v));
@@ -300,6 +330,9 @@
       { label: "Total spend", ico: "₹", v: d.spend, f: fmtCompactINR, sub: d.refunds ? `after ${fmtINR(d.refunds)} refunds` : d.unpriced ? `${d.unpriced} booking${d.unpriced > 1 ? "s" : ""} without a price` : "net of refunds", c: "var(--c3)" },
       { label: "Avg per flight", ico: "≈", v: avg, f: fmtINR, sub: "per flown segment", c: "var(--c4)" },
       { label: "Distance", ico: "◎", v: d.km, f: (v) => `${fmtNum(v)} km`, sub: laps >= 0.05 ? `${laps.toFixed(2)}× around Earth` : "great-circle", c: "var(--c5)" },
+      state.trips.online
+        ? { label: "Trips saved", ico: "✦", v: state.trips.list.length, f: fmtNum, sub: nextTrip() ? `next: ${nextTrip().destination} on ${fmtDate(nextTrip().date)}` : "added by the agent (MCP server)", c: "var(--c7)" }
+        : { label: "Trips saved", ico: "✦", v: 0, f: fmtNum, sub: "tool server offline (python mcp_server/server.py)", c: "var(--c7)" },
       { label: "Airlines · platforms", ico: "★", v: d.airlines.filter((a) => a.flights).length, f: (v) => `${v} · ${d.platforms.length}`, sub: topName(d.airlines, "flights", "Most flown"), c: "var(--c6)" },
     ];
     $("kpis").innerHTML = items.map((k, i) => `
@@ -628,7 +661,7 @@
     svg.innerHTML = "";
     const W = Math.max(600, svg.clientWidth || 1000), H = 260, L = 64, R = 40, T = 16, B = 34;
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    const ms = d.months;
+    const ms = monthsWithTrips(d.months);
     if (!ms.length) { const t = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "tl-axis" }, svg); t.textContent = "No data for this period"; return; }
     const maxS = Math.max(1, ...ms.map((m) => m.spend)), maxF = Math.max(1, ...ms.map((m) => m.flights));
     const niceS = niceMax(maxS), niceF = Math.max(2, Math.ceil(maxF));
@@ -658,6 +691,16 @@
         t.textContent = `${MON[+mm - 1]} '${yy.slice(2)}`;
       }
       pts.push([x + bw / 2, yF(m.flights)]);
+      // saved trips in this month: an amber diamond with the count, hover for the list
+      const here = state.trips.list.filter((t) => t.date.startsWith(m.key));
+      if (here.length) {
+        const cx = x + bw / 2, cy = T + 10;
+        const g = el("g", { class: "tl-trip" }, svg);
+        el("path", { d: `M${cx},${cy - 9} L${cx + 9},${cy} L${cx},${cy + 9} L${cx - 9},${cy} Z` }, g);
+        const n = el("text", { x: cx, y: cy + 4, "text-anchor": "middle" }, g); n.textContent = here.length;
+        g.addEventListener("mousemove", (e) => showTip(e, `<b>Saved trips · ${MON[+mm - 1]} ${yy}</b>${here.map((t) => `${esc(t.title)} (${esc(t.date)})`).join("<br>")}`));
+        g.addEventListener("mouseleave", hideTip);
+      }
     });
     el("path", { d: "M" + pts.map((p) => p.join(",")).join(" L"), class: "tl-line" }, svg);
     pts.forEach(([x, yy], i) => { if (ms[i].flights) el("circle", { cx: x, cy: yy, r: 4, class: "tl-dot" }, svg); });
@@ -923,6 +966,11 @@
     };
     $("callLogCopy").onclick = async () => { const j = state.callLog || (await self.FT_BACKEND.calls()); navigator.clipboard.writeText(j.short_markdown); };
     renderCallLog();
+    // saved trips: load now, and again when this tab is shown (the agent may have added one meanwhile) and every 30 s
+    loadTrips();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadTrips(); });
+    window.addEventListener("focus", loadTrips);
+    setInterval(() => { if (!document.hidden) loadTrips(); }, 30000);
   }
 
   init();

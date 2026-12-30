@@ -30,6 +30,7 @@ import json
 import sys
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -37,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pydantic  # noqa: E402
 
 from wingspan import __version__  # noqa: E402
+from wingspan import mcp_client  # noqa: E402
 from wingspan.agent import run_agent, save_log  # noqa: E402
 from wingspan.bench import run_bench, save_results  # noqa: E402
 from wingspan.config import ROOT, load_env, price_for, provider_config  # noqa: E402
@@ -74,6 +76,12 @@ def read_calls() -> list:
         except json.JSONDecodeError:
             pass
     return rows
+
+
+# A human decision the agent is waiting for: run id -> {"event": threading.Event, "approved": bool}
+_approvals: dict = {}
+_approvals_lock = threading.Lock()
+APPROVAL_TIMEOUT_S = 180
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -122,6 +130,11 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             self._gone = True
 
+    def _mcp_health(self, env: dict) -> dict:
+        stats = mcp_client.server_stats(env)
+        return {"url": mcp_client.server_url(env), "online": bool(stats), "catalog": (stats or {}).get("catalog"),
+                "role": env.get("AGENT_ROLE") or "read_only", "search": (stats or {}).get("search")}
+
     # ---------- routes ----------
     def do_OPTIONS(self) -> None:
         self._json(204, {})
@@ -140,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 "schemas": sorted(MODELS),
                 # whether the agent's send_email tool can work (never the password itself)
+                "mcp": self._mcp_health(env),
                 "email": {"configured": bool(env.get("SMTP_USER") and (env.get("SMTP_APP_PASSWORD") or str(env.get("EMAIL_DRY_RUN", "")).lower() in ("1", "true", "yes"))),
                           "to": env.get("EMAIL_TO") or env.get("SMTP_USER"), "dry_run": str(env.get("EMAIL_DRY_RUN", "")).lower() in ("1", "true", "yes")},
             })
@@ -173,6 +187,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": f"unknown schema {name!r}", "schemas": sorted(MODELS)})
             ok, errors, _ = validate_reply(name, req.get("data"))
             return self._json(200, {"valid": ok, "errors": errors, "engine": "pydantic", "pydantic": pydantic.VERSION})
+        if self.path == "/ai/agent/approve":
+            with _approvals_lock:
+                wait = _approvals.get(req.get("id"))
+            if not wait:
+                return self._json(404, {"error": "no such approval is waiting (it may have timed out)"})
+            wait["approved"] = bool(req.get("approve"))
+            wait["event"].set()
+            return self._json(200, {"ok": True})
         if self.path == "/ai/agent":
             return self._agent(req)
         if self.path.startswith("/ai/"):
@@ -213,8 +235,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "missing field 'question'"})
         env = load_env()
         bookings = req.get("bookings") or QA_BOOKINGS   # no bookings sent -> the synthetic demo data
+        role = req.get("role") if req.get("role") in ("read_only", "editor") else None
+
+        def approver(tool: str, args: dict) -> bool:
+            """The tool server refused a data-changing tool. Show the browser an Approve / Deny card and wait for the human."""
+            approval_id = uuid.uuid4().hex[:10]
+            wait = {"event": threading.Event(), "approved": False}
+            with _approvals_lock:
+                _approvals[approval_id] = wait
+            self._emit("approval_needed", {"id": approval_id, "tool_name": tool, "tool_args": args, "timeout_s": APPROVAL_TIMEOUT_S})
+            deadline = time.time() + APPROVAL_TIMEOUT_S
+            try:
+                while not wait["event"].wait(0.5):
+                    if self._gone or time.time() > deadline:
+                        return False
+                return wait["approved"]
+            finally:
+                with _approvals_lock:
+                    _approvals.pop(approval_id, None)
+
         self._start_stream()
-        run = run_agent(env, question, bookings, req.get("provider"), emit=self._emit, should_stop=lambda: self._gone)
+        run = run_agent(env, question, bookings, req.get("provider"), emit=self._emit, should_stop=lambda: self._gone,
+                        role=role, approver=approver)
         if not self._gone and run["error"] != "stopped":
             self._emit("saved", {"log": save_log(run)})
 

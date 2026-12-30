@@ -59,3 +59,22 @@ details.a-det pre { margin: 6px 0 0; max-height: 240px; overflow: auto; padding:
 .h-msg.open .h-t { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
 .h-msg .h-new { flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
 .h-sys { font-size: 11.5px; color: var(--muted); padding: 2px 2px 4px; }
+
+/* tool-count meter and approval card */
+.meter { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--grid) 70%, transparent); font-size: 12.5px; }
+.meter .m-top { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.meter b { color: var(--text); font-variant-numeric: tabular-nums; }
+.meter .m-bar { height: 8px; margin: 8px 0 4px; border-radius: 999px; background: var(--grid); border: 1px solid var(--border); overflow: hidden; }
+.meter .m-fill { height: 100%; min-width: 3px; background: var(--accent); transition: width .5s ease; }
+.meter .m-tok { color: var(--muted); }
+.pill { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.pill.read_only { color: var(--bad); } .pill.editor { color: var(--good); }
+.a-perm { border-left: 3px solid var(--bad); padding-left: 10px; }
+.a-perm.approved { border-left-color: var(--good); }
+.a-perm .a-label { color: var(--bad); } .a-perm.approved .a-label { color: var(--good); }
+.approve-card { margin-top: 10px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.approve-card .btns { display: flex; gap: 10px; margin-top: 10px; }
+.a-ui { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ui-frame { width: 100%; height: 700px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.a-ui a { color: var(--accent); }
+.a-via { color: var(--muted); font-size: 12.5px; } .a-via .a-label { color: var(--accent); }

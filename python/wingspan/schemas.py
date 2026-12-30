@@ -150,8 +150,9 @@ class AgentStep(Strict):
     def consistent(self) -> "AgentStep":
         from .agent_tools import TOOLS  # imported here: agent_tools has no dependency on this file
         if self.action == "call_tool":
-            if self.tool_name not in TOOLS:
-                raise ValueError(f"tool_name must be one of {', '.join(TOOLS)}, got {self.tool_name!r}")
+            # a tool found with search_tools lives on the tool server: the agent loop checks it was really discovered
+            if self.tool_name not in TOOLS and not re.fullmatch(r"[a-z][a-z0-9_]*", self.tool_name or ""):
+                raise ValueError(f"tool_name must be one of {', '.join(TOOLS)} or the exact name of a tool that search_tools returned, got {self.tool_name!r}")
             try:
                 args = json.loads(self.tool_args_json or "{}")
             except json.JSONDecodeError as e:

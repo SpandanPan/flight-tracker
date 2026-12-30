@@ -505,3 +505,12 @@ a.btn, a.btn:hover { text-decoration: none; }
 .rp-skip { flex: none; display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .rp-skip input { accent-color: var(--accent); }
 @media (max-width: 760px) { .rp-timeline { flex-wrap: wrap; } .rp-track { flex-basis: 100%; order: 5; } }
+
+/* saved trips (added by the agent through the MCP server) */
+.lg.dia { width: 9px; height: 9px; margin-left: 8px; background: var(--c7, #f5b73b); transform: rotate(45deg); border-radius: 2px; }
+.tl-trip { cursor: pointer; }
+.tl-trip path { fill: var(--c7, #f5b73b); stroke: var(--panel-solid); stroke-width: 2; }
+.tl-trip text { font-size: 10px; font-weight: 800; fill: #1a1300; pointer-events: none; }
+.kpis { grid-template-columns: repeat(7, 1fr); }
+@media (max-width: 1500px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, 1fr); } }

@@ -17,3 +17,7 @@ python/data/
 
 # agent emails saved by EMAIL_DRY_RUN
 agent_logs/outbox/
+
+# MCP server: local trip data (the demo creates it)
+mcp_server/data/
+.pytest_cache/

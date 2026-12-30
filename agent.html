@@ -44,6 +44,10 @@
         <label class="ctl"><span>Flight data</span><select id="dataSel"></select></label>
         <label class="chk"><input type="checkbox" id="histToggle" checked /> Show the message history in every step</label>
       </div>
+      <div class="agent-opts">
+        <label class="ctl"><span>Agent's role on the tool server</span><select id="roleSel"><option value="read_only">read_only (data-changing tools are refused)</option><option value="editor">editor (allowed)</option></select></label>
+      </div>
+      <div class="meter" id="meter" hidden></div>
       <div class="chips" id="agentChips"></div>
       <div class="replay-row">
         <label class="ctl"><span>Replay a recording</span><select id="runSel"><option value="">No recordings yet</option></select></label>

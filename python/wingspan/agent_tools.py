@@ -197,6 +197,7 @@ class Tool:
     fn: Callable
     needs_bookings: bool = False
     needs_env: bool = False      # the tool reads settings (.env) from the server, never from the model
+    remote: bool = False         # runs on the MCP tool server (the agent loop sends it there), not in this process
 
 
 TOOLS: dict[str, Tool] = {t.name: t for t in [
@@ -221,6 +222,12 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          "If it fails because email is not set up, do not retry: tell the user what the error says.",
          {"subject": "string: short subject line", "body": "string: plain text, a few lines, under 5000 characters"},
          send_email, needs_env=True),
+    Tool("search_tools",
+         "Search the TOOL SERVER, which holds about 120 more tools you cannot see: trips (list, add, update, delete), weather at an airport, "
+         "airport facts, distances between airports, unit converters, date helpers and text helpers. Describe what you need in a few words; "
+         "it returns up to 3 matching tools with their exact names and arguments. Then call the one you want directly by its name.",
+         {"query": 'string: what you need, e.g. "weather forecast for an airport" or "save a trip"'},
+         lambda query: None, remote=True),
 ]}
 
 
@@ -240,6 +247,8 @@ def run_tool(name: str, args: dict, bookings: list, env: dict | None = None) -> 
         return False, {"error": f"Unknown tool {name!r}. Available tools: {', '.join(TOOLS)}."}
     if not isinstance(args, dict):
         return False, {"error": "tool_args_json must be a JSON object such as {\"year\": 2026}."}
+    if tool.remote:
+        return False, {"error": f"{name} runs on the tool server; the agent loop sends it there."}
     unknown = [k for k in args if k not in tool.parameters]
     if unknown:
         return False, {"error": f"{name} has no argument {unknown}. Its arguments are: {', '.join(tool.parameters)}."}

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Wingspan \u2014 Flight Tracker",
   "short_name": "Wingspan",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Tracks your flights from Gmail: routes, airlines, spend and a live India map. AI features run through a local Python server (Gemini Flash / Claude Haiku, Pydantic-validated).",
   "action": {
     "default_title": "Open Wingspan dashboard",
@@ -28,6 +28,8 @@
   "host_permissions": [
     "https://gmail.googleapis.com/*",
     "http://127.0.0.1:8787/*",
-    "http://localhost:8787/*"
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
   ]
 }

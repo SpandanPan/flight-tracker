@@ -1,0 +1,9 @@
+# Session 4: MCP server (stateless MCP, spec 2026-07-28) + Prefab UI. Needs Python 3.11 or newer.
+fastmcp[apps]==4.2.11
+prefab-ui==0.22.0
+# our own code imports these directly (fastmcp itself uses a different HTTP package, httpx2)
+httpx>=0.27
+uvicorn>=0.30
+# tests
+pytest>=8
+pytest-asyncio>=0.24

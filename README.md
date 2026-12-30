@@ -106,7 +106,7 @@ The agent is plain Python, no framework: `python/wingspan/agent.py` (the loop) a
 | `route_distance` | Great-circle km between two airports plus a rough CO2 estimate | It makes up distances |
 | `send_email` | Emails a short report to your own Gmail (SMTP with an App Password from `.env`; it has no "to" argument) | It can't send anything |
 
-**Guardrails in the loop** (`agent.py`): (1) a final answer is rejected if `search_flights` was never called; (2) a final answer is rejected if it contains a number that no tool result produced; (3) an email is blocked (not sent) if its text has a number that no tool produced. A rejected reply stays in the history, followed by a `REJECTED:` message, so the model sees its mistake.
+**Guardrails in the loop** (`agent.py`): (1) a final answer is rejected if the agent used no tool at all (in Session 3 this was "if `search_flights` was never called"; Session 4 widened it so trip and weather questions work); (2) a final answer is rejected if it contains a number that no tool result produced; (3) an email is blocked (not sent) if its text has a number that no tool produced. A rejected reply stays in the history, followed by a `REJECTED:` message, so the model sees its mistake.
 
 **Email setup:** turn on 2-Step Verification in your Google account, create an App Password at https://myaccount.google.com/apppasswords, then add `SMTP_USER=you@gmail.com` and `SMTP_APP_PASSWORD=...` to `.env` (the server re-reads `.env` on every request). `EMAIL_DRY_RUN=1` saves emails to `agent_logs/outbox/` instead of sending them.
 
@@ -125,7 +125,7 @@ Every run is saved in [`agent_logs/`](agent_logs/) (question, each thought, tool
 | 5 | Same question as #1, run in the terminal on the synthetic demo bookings | `search_flights` -> `calculate` | Step 1 answered at once with made-up numbers (₹49,000, 324 kg) and **guardrail 1 rejected it**. Screenshot below | see below |
 
 Known limitations, found while testing:
-- Guardrail 1 makes the agent call `search_flights` even for a question that has nothing to do with the user's flights (example 2). It costs one extra call and gives a correct answer, but it is a blunt rule.
+- (Session 3 only) guardrail 1 used to make the agent call `search_flights` even for a question that has nothing to do with the user's flights (example 2). Session 4 relaxed it to "use any tool".
 - The guardrails prove that every number in an answer came from a tool. They do not prove the model copied the *inputs* of a `calculate` call correctly (it types the amounts and km itself).
 - Guardrail 3 is satisfiable by a trick: in example 4 the model got its "14" by asking `calculate` for `1 + 1 + ... + 1` (fourteen ones). The number now comes from a tool, but the counting was still done by the model, so the guardrail proves where a number came from, not that it is right.
 - A Gemini read timeout can end a run in the middle (example 4); the agent stops with a clear message and the log is still saved.
@@ -137,6 +137,78 @@ Example 3, terminal output (the agent calculates spend and CO2 with separate `ca
 Example 5, terminal output (an earlier version of the agent: it gave 950.88 kg where the exact value is 952.08, which guardrail 2 now rejects):
 
 ![Terminal output of the agent run](docs/agent-terminal-run.png)
+
+## Session 4: an MCP server, deferred tool search, a Prefab UI
+
+The agent now talks to its own **MCP server** (`mcp_server/`), a trip planner built with FastMCP 4 on the **stateless MCP spec (2026-07-28)**: there is no handshake and no session, every request carries its own protocol version and capabilities, and `mcp_server/data/trips.json` is the only memory. `mcp_server/raw_http_demo.py` talks to it with nothing but `urllib`, to show what goes over the wire.
+
+```
+Chrome plugin (Agent page) --HTTP--> Wingspan Python server (agent loop + LLM)
+                                          |  fastmcp.Client, header X-Wingspan-Role
+                                          v
+                                    MCP server (mcp_server/server.py, port 8000)
+                                          |-- /mcp        the MCP endpoint
+                                          |-- /dashboard  the Prefab page the plugin shows in an iframe
+                                          '-- /stats      tool counts for the meter
+```
+
+### What the assignment asked for, and where it is
+
+| Requirement | Where |
+|---|---|
+| Internet tool | `weather_at_airport`: live forecast from Open-Meteo (`mcp_server/weather.py`) |
+| CRUD on a local file | `trip_add`, `trip_list`, `trip_get`, `trip_update`, `trip_delete` on `mcp_server/data/trips.json` (`trips_store.py`, atomic writes) |
+| UI made with Prefab | `show_trip_dashboard` builds a Prefab dashboard (`dashboard.py`); the plugin shows it on the Agent page |
+| One prompt that needs all three | *"Find the weather at CCU for my next trip, save it in my trip notes, and show it on a dashboard."* (add *"...and email me the summary"* to also use `send_email`) |
+| A data-changing tool refused for a read-only caller | `trip_add`, `trip_update`, `trip_delete` need role `editor`; the agent runs as `read_only` and a human clicks **Approve** in the plugin, which repeats the call once as editor. `trip_delete` also needs `confirm=true`. With tokens set in `.env` (`WINGSPAN_VIEW_TOKEN`, `WINGSPAN_EDIT_TOKEN`) the caller proves its role with `Authorization: Bearer <token>`: the view token reads, the edit token also writes, and a missing or wrong token stops every tool. Without tokens the server runs in dev mode and trusts the `X-Wingspan-Role` header |
+| Errors tell the model what to do next | every failure is a `ToolProblem` with a next step (examples below); **failure shown in the video:** *(fill in: which one you showed)* |
+| 3 or more contract tests, no LLM, one on permission or error | `mcp_server/tests/`: 79 tests (below) |
+
+### The model can design the UI too (optional)
+
+`show_trip_dashboard` is a fixed layout filled with live data. `design_trip_ui` goes further: the **LLM writes Prefab Python code** (after looking components up with `search_prefab_components`), a sandbox runs it (FastMCP's GenerativeUI machinery: Pyodide inside Deno, no network, no files) and the result is shown in the plugin the same way, in dark mode. It needs **Deno** (`brew install deno`; the first run downloads Pyodide, so it needs internet once). Without Deno the tool says so and points the model back to `show_trip_dashboard`. If the model's code has an error, the error text goes back to it so it can fix the code. The sandbox itself could not be run in my test environment, so the tests replace it with plain `exec` and check everything around it.
+
+### Trips on the home page
+
+Trips the agent saves also show on the dashboard's home page: a **Trips saved** tile, and amber diamonds on the *Month by month* chart (hover for the list; months with only a trip are added to the chart). The page reads them from the tool server's read-only `GET /trips` and refreshes when you come back to the tab and every 30 seconds. If the tool server is off the tile says so.
+
+### Deferred tool calling
+
+The server has 120 tools (7 real ones plus 113 small helpers: airport facts, distances, unit converters, date and text helpers). The model is shown only **`search_tools`** and **`call_tool`**. It describes what it needs, gets the 3 best matches with their argument schemas, and calls one. The Agent page shows a live meter ("the model sees 8 tools, the catalog has 124") and the token cost of listing everything versus deferring (about 13,600 versus 300 tokens per call). Ranking is BM25 (keywords, free). Set `TOOL_SEARCH=llm` in `.env` to let a small Gemini model rank instead; if it fails the server falls back to BM25. Every agent log (`agent_logs/*.md`) has a **Deferred tool calling** section: how many searches and proxy calls, what was asked, what each search returned, which role ran each call, and the token cost with versus without deferral. The Agent page marks each step as "Door 1 of 2: search_tools" or "Door 2 of 2: call_tool". The agent refuses to call a tool that search never returned. The role check still applies to hidden tools, so deferral is not a back door.
+
+### Contract tests (`python -m pytest mcp_server -q`, no LLM and no internet)
+
+- `test_contract.py`: tool names, argument schemas, descriptions; CRUD round trip; **a read-only caller is refused on every write tool and the file is untouched**; an unknown role is rejected; delete needs `confirm`; each error message says what to do next; stateless (a new connection sees the saved data).
+- `test_tool_search.py`: only two tools are advertised; search finds the right tool for 7 queries; deferral cuts the context by more than 20x; the permission check holds through `call_tool`; the optional LLM ranker works, and falls back when it fails or talks nonsense (faked LLM).
+- `test_dashboard.py`: the next trip is chosen correctly; the Prefab page is served and contains the data; bad page ids get 404; a weather outage does not break the page.
+- `test_agent_connection.py` **(agent to MCP server)**: the client finds and calls tools over real HTTP; the role travels as a header, not an argument; the server being down gives an error that says how to start it; an undiscovered tool is refused before it reaches the server; refused, denied and approved flows; the all-in-one trip task end to end with a scripted LLM.
+
+### Examples of errors the model can act on
+
+| Situation | What the model is told |
+|---|---|
+| No token, or a wrong one (tokens on) | "Authentication required ... Do not retry. Tell the user to set WINGSPAN_VIEW_TOKEN and WINGSPAN_EDIT_TOKEN in the .env file ..." |
+| Read-only caller tries `trip_add` | "Permission denied: trip_add changes data ... Do not retry. Tell the user that an editor must approve this change, then continue with read-only tools" |
+| Unknown airport | The list of valid codes, and "tell the user it is not supported" |
+| Date more than 16 days away | The date range the weather service covers, and to leave the date out |
+| Weather service down | "Try once more; if it fails again, tell the user and continue without weather" |
+| Tool server not running | "Start it with `python mcp_server/server.py`, then continue with the local tools" |
+
+### Run it
+
+```
+python3.12 -m venv .venv && source .venv/bin/activate        # FastMCP 4 needs Python 3.11 or newer
+pip install -r mcp_server/requirements.txt -r python/requirements.txt
+python -m pytest mcp_server -q                               # 79 passed
+python mcp_server/server.py                                  # terminal 1: the tool server (port 8000)
+python python/server.py                                      # terminal 2: the Wingspan server (port 8787)
+```
+
+Reload the extension, open **Agent**, and pick a trip question. Or from the terminal: `python python/run_agent.py "Add a trip to CCU on 2026-12-30"` (it asks before approving writes; `--role editor` or `--approve yes` skip that).
+
+### Logs of real runs
+
+*(Add the real logs from `agent_logs/` here after recording: the all-in-one prompt, a refused-then-approved write, and one failure.)*
 
 ## Install
 

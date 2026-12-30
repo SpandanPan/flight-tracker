@@ -15,6 +15,15 @@
     "How much did I spend through Yatra, and what share of my total spend is that?",
     "How far is BLR to LHR, and how much CO2 would one passenger cause?",
     "Email me my total spend and the CO2 of my IndiGo flights.",
+    "Find the weather at CCU for 2026-12-30.",
+    "Add a trip to CCU on 2026-12-30.",
+    "List my saved trips.",
+    "Delete trip t1.",
+    "Convert 250 km to miles, and tell me what weekday 2026-12-30 is.",
+    "Find the weather at CCU for my next trip, save it in my trip notes, and show it on a dashboard.",
+    "Find the weather at CCU for my next trip, save it in my trip notes, show it on a dashboard, and email me the summary.",
+    "Add a trip to DEL on 2027-02-14 and show it on the dashboard.",
+    "Design me a custom UI for my trips: a bar chart of the rain chance for my next trip's airport, plus my trip notes.",
   ];
 
   let running = false, controller = null, replayTimer = null, rec = [], t0 = 0, health = null, bookings = null;
@@ -39,7 +48,7 @@
   // ---------- drawing ----------
   function resetView() {
     steps = {}; calls = 0; prevMsgCount = 0; current = null; lastSent = 0;
-    $("chain").innerHTML = ""; $("mem").innerHTML = ""; $("totals").innerHTML = "";
+    $("chain").innerHTML = ""; $("mem").innerHTML = ""; $("totals").innerHTML = ""; $("meter").hidden = true;
     $("memSub").textContent = "The list the model receives on the next call.";
   }
 
@@ -94,10 +103,57 @@
     $("totals").innerHTML = `<span>LLM calls <b>${t.calls}</b></span><span>tokens in/out <b>${t.input}/${t.output}</b></span><span>cost <b>${B.usd(t.cost_usd)}</b></span><span>time <b>${(wall / 1000).toFixed(1)} s</b></span>`;
   }
 
+  // The tool-count meter: how many tools are in the model's prompt versus how many exist.
+  function drawMeter(d) {
+    const el = $("meter");
+    if (d.model_sees == null) return;
+    el.hidden = false;
+    const pct = Math.max(1, Math.round((d.model_sees / Math.max(d.catalog, 1)) * 100));
+    const tokens = d.tokens_if_all_listed ? `<div class="m-tok">Listing every tool would cost about <b>${d.tokens_if_all_listed.toLocaleString()}</b> tokens on every call. Deferral sends about <b>${(d.tokens_advertised || 0).toLocaleString()}</b> (+ the tools it finds).</div>` : "";
+    const found = d.discovered && d.discovered.length ? `<div class="m-tok">Found with search_tools: ${d.discovered.map((n) => `<span class="a-code">${esc(n)}</span>`).join(" ")}</div>` : "";
+    const offline = d.server_online ? "" : `<div class="m-tok">The tool server is offline: only the local tools exist. Start it with <span class="a-code">python mcp_server/server.py</span>.</div>`;
+    el.innerHTML = `<div class="m-top"><span>The model sees <b>${d.model_sees}</b> tools</span><span>the catalog has <b>${d.catalog}</b></span><span>search: <b>${esc(d.search || "none")}</b></span><span>role: <span class="pill ${esc(d.role)}">${esc(d.role)}</span></span></div><div class="m-bar"><div class="m-fill" style="width:${pct}%"></div></div>${tokens}${found}${offline}`;
+  }
+
+  async function answerApproval(id, approve, card) {
+    card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+      const r = await fetch(B.url() + "/ai/agent/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, approve }) });
+      if (!r.ok) card.querySelector(".ap-note").textContent = "That approval is no longer waiting (it timed out).";
+    } catch (e) { card.querySelector(".ap-note").textContent = "Could not reach the server: " + e.message; }
+  }
+
   function handle(ev, d) {
     const s = steps[d.step] || current;
     if (ev === "start") {
       $("chainSub").textContent = `${d.model} · up to ${d.max_steps} steps`;
+    } else if (ev === "meter") {
+      drawMeter(d);
+    } else if (ev === "ui") {
+      // A tool made a Prefab UI. It is a self-contained page served by the tool server on this computer; show it right here.
+      let ok = false;
+      try { const u = new URL(d.url); ok = u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost"); } catch (_) {}
+      const el = document.createElement("div");
+      el.className = "a-step a-ui";
+      el.innerHTML = ok
+        ? `<header><b>${esc(d.title)} · built with Prefab</b><span><a href="${esc(d.url)}" target="_blank" rel="noopener">Open in a tab</a></span></header><iframe class="ui-frame" src="${esc(d.url)}" title="${esc(d.title)}"></iframe><div class="muted">Made by the tool ${esc(d.tool_name)} on the MCP server: Python builds the UI, this page only shows it.</div>`
+        : `<header><b>${esc(d.title)}</b></header><div class="a-row">Not shown: the UI address is not on this computer (${esc(d.url)}).</div>`;
+      $("chain").appendChild(el);
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else if (ev === "permission") {
+      if (!s) return;
+      const word = { refused: ["Refused", "The tool server refused: this agent's role is read_only and the tool changes data."], approved: ["Approved", "You approved it: the call is repeated once as editor."], denied: ["Not approved", "Nothing was changed. The model is told, and will explain it in its answer."] }[d.status];
+      addRow(s, `<div class="a-row a-perm ${d.status === "approved" ? "approved" : ""}"><span class="a-label">${word[0]}</span> <span class="a-code">${esc(d.tool_name)}(${esc(JSON.stringify(d.tool_args))})</span><br><span class="muted">${word[1]}</span></div>`);
+      const card = $("chain").querySelector(".approve-card:not([data-done])");
+      if (card && d.status !== "refused") { card.dataset.done = "1"; card.querySelector(".btns").hidden = true; }
+    } else if (ev === "approval_needed") {
+      if (!s) return;
+      const live = !replayTimer;
+      const el = document.createElement("div");
+      el.className = "approve-card";
+      el.innerHTML = `<b>Approval needed</b><div class="a-row">The agent wants to run <span class="a-code">${esc(d.tool_name)}(${esc(JSON.stringify(d.tool_args))})</span>. This changes your saved trips.</div>${live ? `<div class="btns"><button class="btn primary" data-ok>Approve</button><button class="btn ghost" data-no>Don't approve</button></div>` : `<div class="muted">(Replay: nobody to ask.)</div>`}<div class="muted ap-note"></div>`;
+      if (live) { el.querySelector("[data-ok]").onclick = () => answerApproval(d.id, true, el); el.querySelector("[data-no]").onclick = () => answerApproval(d.id, false, el); }
+      s.el.appendChild(el);
     } else if (ev === "step_start") {
       calls = d.step;
       current = steps[d.step] = stepCard(d.step, d.messages_sent, d.messages);
@@ -128,6 +184,9 @@
       addRow(s, `<div>${raw}${req}</div>`);
     } else if (ev === "tool_result") {
       if (!s) return;
+      const v = d.via || {};
+      if (v.proxy === "search_tools") addRow(s, `<div class="a-row a-via"><span class="a-label">Door 1 of 2</span> <span class="a-code">search_tools</span> asked the tool server <i>"${esc(v.query)}"</i> and got back ${(v.returned || []).map((n) => `<span class="a-code">${esc(n)}</span>`).join(" ") || "nothing"}. Only these now enter the model's context.</div>`);
+      else if (v.proxy === "call_tool") addRow(s, `<div class="a-row a-via"><span class="a-label">Door 2 of 2</span> <span class="a-code">call_tool</span> ran <span class="a-code">${esc(v.name)}</span> on the tool server as <b>${esc(v.role)}</b>${v.found_by_query ? `; it was found by searching <i>"${esc(v.found_by_query)}"</i>` : ""}.</div>`);
       addRow(s, `<div class="a-row a-res${d.ok ? "" : " err"}"><span class="a-label">${d.ok ? "Result" : "Error"}</span> <span class="a-code">${esc(short(d.result))}</span> <span class="muted">· ${d.tool_ms} ms, run by Python, not the LLM</span></div>`);
       if (!d.ok) addRow(s, `<div class="a-row muted">The error text goes back to the model so it can fix its next call.</div>`);
       appendMemory(d.added, d.ok ? "tool result" : "tool error");
@@ -179,7 +238,7 @@
     rec = []; t0 = performance.now();
     controller = new AbortController();
     setBusy(true);
-    const payload = { provider: $("provSel").value, question, bookings: $("dataSel").value === "mine" ? bookings : null };
+    const payload = { provider: $("provSel").value, role: $("roleSel").value, question, bookings: $("dataSel").value === "mine" ? bookings : null };
     let model = "";
     try {
       await B.stream("/ai/agent", payload, (ev, d) => {
@@ -249,8 +308,10 @@
       const p = health.providers;
       $("provSel").innerHTML = ["gemini_lite", "gemini", "claude"].filter((k) => p[k]).map((k) => `<option value="${k}">${esc(p[k].model)}${p[k].key ? "" : " (no key)"}</option>`).join("");
       const em = health.email || {};
+      const m = health.mcp || {};
+      const mcpNote = m.online ? ` · tool server online (${m.catalog} tools)` : " · tool server offline (python mcp_server/server.py)";
       const emailNote = em.configured ? ` · email to ${em.to}${em.dry_run ? " (dry run: saved to a file)" : ""}` : " · email not set up (see .env.example)";
-      $("envLine").textContent = `Python server ${health.version} · ${p.gemini_lite ? p.gemini_lite.model : ""} is the default${emailNote}`;
+      $("envLine").textContent = `Python server ${health.version} · ${p.gemini_lite ? p.gemini_lite.model : ""} is the default${mcpNote}${emailNote}`;
     } catch (e) {
       $("envLine").textContent = "Python server not reachable";
       banner(esc(e.message));
